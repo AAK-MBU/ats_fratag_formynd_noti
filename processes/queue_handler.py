@@ -7,6 +7,8 @@ import logging
 from automation_server_client import Workqueue
 
 from helpers import config
+from helpers.helper_functions import dict_formatter
+from processes.subprocesses.get_cases_to_notify import get_cases_to_notify
 
 logger = logging.getLogger(__name__)
 
@@ -15,6 +17,14 @@ def retrieve_items_for_queue() -> list[dict]:
     """Function to populate queue"""
     data = []
     references = []
+
+    cases = get_cases_to_notify()
+
+    if cases:
+        for case in cases:
+            end_date = case["SlutDato"].strftime("%d-%m-%y")
+            data.append(dict_formatter(case))
+            references.append(f"caseid_{case['SagId']}_enddate_{end_date}")
 
     items = [
         {"reference": ref, "data": d} for ref, d in zip(references, data, strict=True)

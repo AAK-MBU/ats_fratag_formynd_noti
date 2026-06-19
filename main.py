@@ -22,27 +22,41 @@ logger = logging.getLogger(__name__)
 
 async def populate_queue(workqueue: Workqueue):
     """Populate the workqueue with items to be processed."""
+    try:
+        logger.info("Populating workqueue...")
 
-    logger.info("Populating workqueue...")
+        items_to_queue = retrieve_items_for_queue()
 
-    items_to_queue = retrieve_items_for_queue()
+        queue_references = {
+            str(r) for r in ats_functions.get_workqueue_items(workqueue)
+        }
 
-    queue_references = {str(r) for r in ats_functions.get_workqueue_items(workqueue)}
+        new_items: list[dict] = []
+        for item in items_to_queue:
+            reference = str(item.get("reference") or "")
+            if reference and reference in queue_references:
+                logger.info(
+                    "Reference: %s already in queue. Item: %s not added",
+                    reference,
+                    item,
+                )
+            else:
+                new_items.append(item)
 
-    new_items: list[dict] = []
-    for item in items_to_queue:
-        reference = str(item.get("reference") or "")
-        if reference and reference in queue_references:
-            logger.info(
-                "Reference: %s already in queue. Item: %s not added",
-                reference,
-                item,
-            )
-        else:
-            new_items.append(item)
+        await concurrent_add(workqueue, new_items)
+        logger.info("Finished populating workqueue.")
+    except BusinessError as e:
+        handle_error(error=e, log=logger.info)
 
-    await concurrent_add(workqueue, new_items)
-    logger.info("Finished populating workqueue.")
+    except Exception as e:
+        pe = ProcessError(str(e))
+        context = ErrorContext(
+            send_mail=True,
+            process_name=workqueue.name,
+        )
+        handle_error(error=pe, log=logger.error, context=context)
+
+        raise pe from e
 
 
 async def process_workqueue(workqueue: Workqueue):
